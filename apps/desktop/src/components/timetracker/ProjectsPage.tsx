@@ -92,6 +92,8 @@ export function ProjectsPage({
         selectedId={selectedProjectId}
         search={projectsState.filter.search}
         onSearchChange={projectsState.setSearch}
+        archive={projectsState.filter.archive}
+        onArchiveChange={projectsState.setArchiveFilter}
         onSelect={onSelectProject}
         onCreate={openCreate}
         loading={projectsState.loading}

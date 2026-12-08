@@ -49,7 +49,11 @@ export function ActiveContractsCard({ contracts, onOpenProject }: ActiveContract
                   contract={c.contract}
                   projectName={c.projectName}
                   projectColor={c.projectColor}
-                  projects={c.groupProjects.map((p) => ({ name: p.name, color: p.color }))}
+                  projects={c.groupProjects.map((p) => ({
+                    name: p.name,
+                    color: p.color,
+                    archived: p.archived,
+                  }))}
                 />
               </Box>
             </ButtonBase>

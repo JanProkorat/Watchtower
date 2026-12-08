@@ -630,9 +630,42 @@ describe('DashboardOverviewService', () => {
       const groupCard = res.activeContracts[1];
       expect(soloCard.groupProjects.map((p) => p.name)).toEqual(['Solo']);
       expect(groupCard.groupProjects).toEqual([
-        { id: a.id, name: 'Alpha', color: '#aaa' },
-        { id: b.id, name: 'Bravo', color: '#bbb' },
+        { id: a.id, name: 'Alpha', color: '#aaa', archived: false },
+        { id: b.id, name: 'Bravo', color: '#bbb', archived: false },
       ]);
+    });
+
+    it('a shared contract still names an archived member, listed last', () => {
+      const a = projects.create({ name: 'Alpha', color: '#aaa', kind: 'work' });
+      const b = projects.create({ name: 'Bravo', color: '#bbb', kind: 'work' });
+      rates.createGroup(
+        {
+          effectiveFrom: '2026-01-01',
+          rateType: 'daily',
+          rateAmount: 10000,
+          endDate: '2026-12-31',
+          mdLimit: 100,
+          hoursPerDay: 8,
+        },
+        [a.id, b.id],
+      );
+      const e = epics.create({ projectId: a.id, name: 'E' });
+      const t = tasks.create({ epicId: e.id, number: 'T-1', title: 'T-1' });
+      worklogs.create({ taskId: t.id, workDate: '2026-05-25', minutes: 480 });
+      projects.archive(a.id, true);
+
+      const res = service.run({
+        projectId: null,
+        sprintAnchor: '2026-05-27',
+        todayDate: '2026-05-27',
+      });
+      expect(res.activeContracts).toHaveLength(1);
+      expect(res.activeContracts[0].groupProjects).toEqual([
+        { id: b.id, name: 'Bravo', color: '#bbb', archived: false },
+        { id: a.id, name: 'Alpha', color: '#aaa', archived: true },
+      ]);
+      // The archived member's worklogs still count toward the pool.
+      expect(res.activeContracts[0].contract.mdsUsed).toBe(1);
     });
 
     it('a solo contract lists exactly its own project in groupProjects', () => {
@@ -652,7 +685,7 @@ describe('DashboardOverviewService', () => {
         todayDate: '2026-05-27',
       });
       expect(res.activeContracts[0].groupProjects).toEqual([
-        { id: p.id, name: 'Solo', color: '#abc' },
+        { id: p.id, name: 'Solo', color: '#abc', archived: false },
       ]);
     });
   });
