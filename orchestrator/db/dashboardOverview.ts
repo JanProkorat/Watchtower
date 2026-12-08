@@ -102,7 +102,7 @@ export class DashboardOverviewService {
    * overshoots their md_limit by the largest amount come first, then ones
    * within budget, then open-ended / un-projected ones, then alphabetical.
    */
-  private activeContracts(todayDate: string): DashboardActiveContractPayload[] {
+  activeContracts(todayDate: string): DashboardActiveContractPayload[] {
     interface Row {
       project_id: number;
       project_name: string;
@@ -137,13 +137,14 @@ export class DashboardOverviewService {
     for (const r of rows) {
       const contract = svc.forProject(r.project_id, todayDate);
       if (!contract) continue;
-      const groupId = ratesRepo.get(contract.rateId)?.contractGroupId ?? null;
+      const rateRow = ratesRepo.get(contract.rateId);
+      const groupId = rateRow?.contractGroupId ?? null;
       if (groupId != null) {
         if (seenGroups.has(groupId)) continue;
         seenGroups.add(groupId);
       }
-      // Every project this contract covers: for a pooled contract, all live
-      // member projects; for a solo contract, just this one. The card renders
+      // Every project this contract covers: for a pooled contract, every
+      // member project, archived ones included; for a solo contract, just this one. The card renders
       // a dot + name per entry so a shared contract names all its projects.
       const memberIds = groupId != null ? ratesRepo.listGroupMembers(groupId) : [r.project_id];
       const groupProjects = this.projectsByIds(memberIds);
@@ -153,6 +154,7 @@ export class DashboardOverviewService {
         projectColor: r.project_color,
         contract,
         groupProjects,
+        limitDate: rateRow ? svc.limitDate(rateRow, contract, todayDate) : null,
       });
     }
 
@@ -165,20 +167,25 @@ export class DashboardOverviewService {
     return out;
   }
 
-  /** Live, non-archived projects for the given ids, sorted by name. */
-  private projectsByIds(ids: number[]): { id: number; name: string; color: string | null }[] {
+  /**
+   * Non-deleted projects for the given ids, active first, then archived, each by
+   * name. Archived members stay listed: their worklogs still count toward the pool.
+   */
+  private projectsByIds(
+    ids: number[],
+  ): { id: number; name: string; color: string | null; archived: boolean }[] {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => '?').join(',');
-    return this.db
+    const rows = this.db
       .prepare(
-        `SELECT id, name, color
+        `SELECT id, name, color, archived
            FROM projects
           WHERE id IN (${placeholders})
-            AND archived = 0
             AND deleted_at IS NULL
-          ORDER BY name ASC`,
+          ORDER BY archived ASC, name ASC`,
       )
-      .all(...ids) as { id: number; name: string; color: string | null }[];
+      .all(...ids) as { id: number; name: string; color: string | null; archived: number }[];
+    return rows.map((r) => ({ id: r.id, name: r.name, color: r.color, archived: r.archived === 1 }));
   }
 
   private sumForDate(date: string, projectIds: number[]): number {

@@ -68,6 +68,7 @@ export type IpcRequest =
   | { kind: 'reports:contracts'; payload: { projectId?: number } }
   | { kind: 'reports:rateChanges'; payload: { from: string; to: string; projectId?: number } }
   | { kind: 'dashboard:overview'; payload: DashboardOverviewRequestPayload }
+  | { kind: 'contracts:budgets'; payload: { todayDate: string } }
   | { kind: 'instances:findByCwd'; payload: { cwd: string } }
   | { kind: 'instances:setTask'; payload: { instanceId: string; taskId: number | null } }
   | { kind: 'openInVSCode'; payload: { path: string } }
@@ -256,10 +257,15 @@ export interface DashboardActiveContractPayload {
   /**
    * Every project this contract covers. A solo contract has a single entry
    * (the same project as `projectId`); a pooled contract shared across
-   * projects (same contract_group_id) lists all its live member projects,
-   * sorted by name. The card renders one dot + name per entry.
+   * projects (same contract_group_id) lists all its member projects, active
+   * first, then archived, each by name. The card renders one dot + name per entry.
    */
-  groupProjects: { id: number; name: string; color: string | null }[];
+  groupProjects: { id: number; name: string; color: string | null; archived: boolean }[];
+  /**
+   * Day the MD limit is hit: 'reached' = worklogs already crossed it that day;
+   * 'projected' = the current burn rate crosses it then. Null = stays inside.
+   */
+  limitDate: { date: string; kind: 'reached' | 'projected' } | null;
 }
 
 export interface DashboardOverviewResponsePayload {
@@ -776,6 +782,7 @@ export type IpcResponse =
   | { kind: 'reports:contracts'; payload: { contracts: ContractReportRowPayload[] } }
   | { kind: 'reports:rateChanges'; payload: { rateChanges: RateChangeMarkerPayload[] } }
   | { kind: 'dashboard:overview'; payload: DashboardOverviewResponsePayload }
+  | { kind: 'contracts:budgets'; payload: { budgets: DashboardActiveContractPayload[] } }
   | { kind: 'instances:findByCwd'; payload: { instances: RunningInstancePayload[] } }
   | { kind: 'instances:setTask'; payload: { ok: true } }
   | { kind: 'openInVSCode'; payload: { ok: boolean; error?: string } }

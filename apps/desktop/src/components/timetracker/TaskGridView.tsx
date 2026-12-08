@@ -41,6 +41,8 @@ import { useToast } from '../../state/useToast.js';
 import { invoke } from '../../state/ipc';
 import { formatDateLongCz } from '../../util/format.js';
 import { useTaskGrid } from '../../state/useTaskGrid.js';
+import { useContractBudgets } from '../../state/useContractBudgets.js';
+import { ContractBudgetChip } from './ContractBudgetChip.js';
 import { TaskDetailDrawer } from './TaskDetailDrawer.js';
 import { WorklogDrawer } from './WorklogDrawer.js';
 import { WorklogCellPopover } from './WorklogCellPopover.js';
@@ -172,6 +174,28 @@ export function TaskGridView({ projectId }: Props) {
     month,
     projectId !== undefined ? [projectId] : projectFilters,
   );
+
+  // MD budgets of the contracts covering the visible projects. Keyed on the
+  // grid data so the figures refresh after every worklog edit.
+  const budgets = useContractBudgets(
+    projectId !== undefined ? [projectId] : projectFilters,
+    grid.data,
+  );
+  // Day → marker label for the limit-day line drawn in the grid.
+  const limitMarkers = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const b of budgets) {
+      if (!b.limitDate) continue;
+      const names = b.groupProjects.map((p) => p.name).join(' + ');
+      const text =
+        b.limitDate.kind === 'reached'
+          ? `${names}: MD limit reached this day`
+          : `${names}: MD limit hit this day at the current pace`;
+      const prev = out.get(b.limitDate.date);
+      out.set(b.limitDate.date, prev ? `${prev}\n${text}` : text);
+    }
+    return out;
+  }, [budgets]);
 
   // First selected project — used to pre-fill single-project dialogs (Log
   // work, Sync to Jira) when the grid shows multiple projects.
@@ -352,6 +376,7 @@ export function TaskGridView({ projectId }: Props) {
       holidayName: string | null;
       isDayOff: boolean;
       dayOffName: string | null;
+      limitMarker: string | null;
     }> = [];
     for (let d = 1; d <= daysInMonth; d++) {
       const dt = new Date(year, month - 1, d);
@@ -369,11 +394,12 @@ export function TaskGridView({ projectId }: Props) {
         holidayName,
         isDayOff: dayOffName != null,
         dayOffName,
+        limitMarker: limitMarkers.get(ymd) ?? null,
       });
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month, grid.data?.daysInMonth, grid.data?.publicHolidays, grid.data?.daysOff]);
+  }, [year, month, grid.data?.daysInMonth, grid.data?.publicHolidays, grid.data?.daysOff, limitMarkers]);
 
   return (
     <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -406,6 +432,10 @@ export function TaskGridView({ projectId }: Props) {
             </IconButton>
           </Tooltip>
         </Stack>
+
+        {budgets.map((b) => (
+          <ContractBudgetChip key={b.contract.rateId} budget={b} />
+        ))}
 
         {projectId === undefined && (
           <TextField
@@ -724,6 +754,7 @@ function Grid({
     holidayName: string | null;
     isDayOff: boolean;
     dayOffName: string | null;
+    limitMarker: string | null;
   }>;
   displayMode: 'tracked' | 'reported';
   hideDone: boolean;
@@ -916,11 +947,14 @@ function Grid({
               return (
                 <th
                   key={d.day}
-                  title={
+                  title={[
+                    d.limitMarker,
                     (d.holidayName ?? d.dayOffName)
                       ? `${d.holidayName ?? d.dayOffName} — click to highlight column`
-                      : 'Click to highlight column'
-                  }
+                      : 'Click to highlight column',
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
                   onClick={() => onToggleHighlightDay(d.day)}
                   style={{
                     cursor: 'pointer',
@@ -931,6 +965,7 @@ function Grid({
                     lineHeight: 1.1,
                     padding: '4px 2px',
                     ...cls,
+                    ...limitLineStyle(d.limitMarker, theme),
                   }}
                 >
                   <Box sx={{ fontSize: 12 }}>{d.day}</Box>
@@ -1058,6 +1093,7 @@ function Grid({
                     borderTop: `2px solid ${divider}`,
                     color: v > 0 ? undefined : theme.palette.text.disabled,
                     height: TOTAL_ROW_HEIGHT,
+                    ...limitLineStyle(d.limitMarker, theme),
                   }}
                   title={d.isToday ? 'today' : undefined}
                 >
@@ -1139,6 +1175,7 @@ function Grid({
                         color: v > 0 ? undefined : theme.palette.text.disabled,
                         height: TOTAL_ROW_HEIGHT,
                         fontSize: 11,
+                        ...limitLineStyle(d.limitMarker, theme),
                       }}
                       title={v > 0 ? formatAmount(v) : undefined}
                     >
@@ -1182,6 +1219,7 @@ function TaskRow({
     holidayName: string | null;
     isDayOff: boolean;
     dayOffName: string | null;
+    limitMarker: string | null;
   }>;
   displayMode: 'tracked' | 'reported';
   weekendBg: string;
@@ -1363,6 +1401,7 @@ function TaskRow({
               background: restBg,
               color: v > 0 ? undefined : theme.palette.text.disabled,
               padding: '4px 2px',
+              ...limitLineStyle(d.limitMarker, theme),
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = hoverCellBg;
@@ -1388,6 +1427,12 @@ function TaskRow({
       })}
     </tr>
   );
+}
+
+/** Red line on the right edge of the day a contract's MD limit is hit. */
+// An inset shadow rather than a border: sticky header cells don't paint their borders.
+function limitLineStyle(marker: string | null, theme: Theme): { boxShadow?: string } {
+  return marker ? { boxShadow: `inset -2px 0 0 ${theme.palette.error.main}` } : {};
 }
 
 function SortIndicator({ active, dir }: { active: boolean; dir: SortDir }) {

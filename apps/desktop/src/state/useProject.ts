@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectInputPayload, ProjectViewPayload } from '@watchtower/shared/ipcContract.js';
 import { invoke } from './ipc';
+import { broadcastProjectsChanged } from './projectsBus.js';
 
 export interface ProjectState {
   project: ProjectViewPayload | null;
@@ -51,6 +52,8 @@ export function useProject(projectId: number): ProjectState {
     async (archived: boolean) => {
       await invoke('projects:archive', { id: projectId, archived });
       await refresh();
+      // The sidebar's useProjects list filters by archived, so it must re-fetch.
+      broadcastProjectsChanged();
     },
     [projectId, refresh],
   );

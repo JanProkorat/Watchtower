@@ -1529,6 +1529,11 @@ export async function handleRequest(req: OrchRequest, origin: string = LOCAL_CLI
     case 'dashboard:overview':
       return new DashboardOverviewService(handle!.db).run(req.payload);
 
+    case 'contracts:budgets':
+      return {
+        budgets: new DashboardOverviewService(handle!.db).activeContracts(req.payload.todayDate),
+      };
+
     case 'instances:findByCwd': {
       const expanded = req.payload.cwd.startsWith('~/')
         ? path.join(homedir(), req.payload.cwd.slice(2))

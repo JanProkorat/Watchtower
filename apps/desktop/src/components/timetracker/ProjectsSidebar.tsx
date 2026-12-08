@@ -4,18 +4,23 @@ import {
   InputAdornment,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import StarIcon from '@mui/icons-material/Star';
 import type { ProjectViewPayload } from '@watchtower/shared/ipcContract.js';
+import type { ArchiveFilter } from '../../state/useProjects.js';
 
 interface Props {
   projects: ProjectViewPayload[];
   selectedId: number | null;
   search: string;
   onSearchChange(next: string): void;
+  archive: ArchiveFilter;
+  onArchiveChange(next: ArchiveFilter): void;
   onSelect(projectId: number): void;
   onCreate(): void;
   loading: boolean;
@@ -38,6 +43,8 @@ export function ProjectsSidebar({
   selectedId,
   search,
   onSearchChange,
+  archive,
+  onArchiveChange,
   onSelect,
   onCreate,
   loading,
@@ -79,6 +86,23 @@ export function ProjectsSidebar({
           }}
           fullWidth
         />
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          fullWidth
+          value={archive}
+          onChange={(_, next: ArchiveFilter | null) => {
+            if (next) onArchiveChange(next);
+          }}
+          aria-label="Project list"
+        >
+          <ToggleButton value="active" sx={{ textTransform: 'none', py: 0.25 }}>
+            Active
+          </ToggleButton>
+          <ToggleButton value="archived" sx={{ textTransform: 'none', py: 0.25 }}>
+            Archived
+          </ToggleButton>
+        </ToggleButtonGroup>
       </Stack>
 
       <Box sx={{ flex: 1, overflowY: 'auto', px: 0.75, pb: 1 }}>
@@ -93,7 +117,11 @@ export function ProjectsSidebar({
               fontStyle: 'italic',
             }}
           >
-            {search.trim() ? 'No matches.' : 'No projects yet.'}
+            {search.trim()
+              ? 'No matches.'
+              : archive === 'archived'
+                ? 'No archived projects.'
+                : 'No projects yet.'}
           </Typography>
         )}
         <Stack spacing={0.25}>

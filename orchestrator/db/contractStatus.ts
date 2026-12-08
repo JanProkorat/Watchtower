@@ -1,7 +1,7 @@
 import type { SqliteLike } from './migrations.js';
 import { effectiveMinutes } from './reportsSql.js';
 import { ProjectRatesRepo, type ProjectRateRow } from './repositories/projectRates.js';
-import { countWorkdays } from './workdays.js';
+import { countWorkdays, workdayDates } from './workdays.js';
 import { DaysOffRepo } from './repositories/daysOff.js';
 
 export interface ContractStatus {
@@ -58,6 +58,66 @@ export class ContractStatusService {
     return this.forRate(rate, asOf);
   }
 
+  /**
+   * The day the contract's MD limit is hit: the real day the pooled worklogs
+   * crossed it ('reached'), else the workday the current burn rate crosses it
+   * before end_date ('projected'). Null when there is no limit, no burn yet,
+   * or the projection stays inside the limit.
+   */
+  limitDate(
+    rate: ProjectRateRow,
+    status: ContractStatus,
+    asOf?: string,
+  ): { date: string; kind: 'reached' | 'projected' } | null {
+    if (rate.mdLimit == null) return null;
+    const today = asOf ?? todayStr();
+    const limitMinutes = rate.mdLimit * rate.hoursPerDay * 60;
+
+    if (status.minutesLogged >= limitMinutes) {
+      const memberIds = this.memberIds(rate);
+      const days = this.db
+        .prepare(
+          `SELECT w.work_date AS date, SUM(${effectiveMinutes('w')}) AS minutes
+             FROM worklogs w
+             JOIN tasks t  ON t.id = w.task_id
+             JOIN epics e  ON e.id = t.epic_id
+             JOIN projects p ON p.id = e.project_id
+            WHERE e.project_id IN (${memberIds.map(() => '?').join(', ')})
+              AND p.kind = 'work'
+              AND w.work_date >= ?
+              AND w.work_date <= ?
+              AND w.deleted_at IS NULL AND t.deleted_at IS NULL AND e.deleted_at IS NULL AND p.deleted_at IS NULL
+            GROUP BY w.work_date
+            ORDER BY w.work_date ASC`,
+        )
+        .all(...memberIds, rate.effectiveFrom, rate.endDate ?? today) as {
+        date: string;
+        minutes: number;
+      }[];
+      let sum = 0;
+      for (const d of days) {
+        sum += d.minutes;
+        if (sum >= limitMinutes) return { date: d.date, kind: 'reached' };
+      }
+      return null;
+    }
+
+    if (rate.endDate == null || status.elapsedWorkdays <= 0 || status.mdsUsed <= 0) return null;
+    const mdsPerWorkday = status.mdsUsed / status.elapsedWorkdays;
+    const remaining = rate.mdLimit - status.minutesLogged / 60 / rate.hoursPerDay;
+    const workdaysNeeded = Math.ceil(remaining / mdsPerWorkday - 1e-9);
+    const daysOff = new Set(
+      new DaysOffRepo(this.db).listInRange(addDay(today), rate.endDate).map((d) => d.date),
+    );
+    const ahead = workdayDates(addDay(today), rate.endDate, daysOff);
+    const date = ahead[workdaysNeeded - 1];
+    return date ? { date, kind: 'projected' } : null;
+  }
+
+  private memberIds(rate: ProjectRateRow): number[] {
+    return rate.contractGroupId ? this.rates.listGroupMembers(rate.contractGroupId) : [rate.projectId];
+  }
+
   /** Status for a specific contract row — used when listing all contracts. */
   forRate(rate: ProjectRateRow, asOf?: string): ContractStatus {
     const today = asOf ?? todayStr();
@@ -68,9 +128,7 @@ export class ContractStatusService {
     // linked to the group — sum worklogs across all member ids, not just this
     // rate's own project. Solo contracts (no group) fall back to the single
     // project id, so this is a no-op superset of the pre-grouping behaviour.
-    const memberIds = rate.contractGroupId
-      ? this.rates.listGroupMembers(rate.contractGroupId)
-      : [rate.projectId];
+    const memberIds = this.memberIds(rate);
     const placeholders = memberIds.map(() => '?').join(', ');
 
     // Only billable worklogs (project.kind = 'work') count toward MD usage.

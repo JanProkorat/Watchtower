@@ -65,6 +65,7 @@ export type OrchRequest =
   | { id: string; kind: 'reports:contracts'; payload: { projectId?: number } }
   | { id: string; kind: 'reports:rateChanges'; payload: { from: string; to: string; projectId?: number } }
   | { id: string; kind: 'dashboard:overview'; payload: import('./ipcContract.js').DashboardOverviewRequestPayload }
+  | { id: string; kind: 'contracts:budgets'; payload: { todayDate: string } }
   | { id: string; kind: 'instances:findByCwd'; payload: { cwd: string } }
   | { id: string; kind: 'instances:setTask'; payload: { instanceId: string; taskId: number | null } }
   | { id: string; kind: 'claudeSettings:read'; payload: { scope: 'global' | 'project'; projectPath?: string } }
@@ -670,6 +671,7 @@ export type OrchResponse =
   | { kind: 'reports:contracts'; payload: { contracts: OrchContractReportRow[] } }
   | { kind: 'reports:rateChanges'; payload: { rateChanges: OrchRateChangeMarker[] } }
   | { kind: 'dashboard:overview'; payload: import('./ipcContract.js').DashboardOverviewResponsePayload }
+  | { kind: 'contracts:budgets'; payload: { budgets: import('./ipcContract.js').DashboardActiveContractPayload[] } }
   | { kind: 'instances:findByCwd'; payload: { instances: OrchRunningInstance[] } }
   | { kind: 'instances:setTask'; payload: { ok: true } }
   | { kind: 'claudeSettings:read'; payload: { path: string; exists: boolean; content: string } }

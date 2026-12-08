@@ -23,7 +23,7 @@ interface Props {
    * (a pooled contract shared across projects), the header renders a dot +
    * name for each. Falls back to `projectName` / `projectColor` when omitted.
    */
-  projects?: { name: string; color: string | null }[];
+  projects?: { name: string; color: string | null; archived?: boolean }[];
   variant?: 'inline' | 'card';
 }
 
@@ -44,7 +44,7 @@ export default function ContractStatusCard({
 }: Props) {
   // Prefer the explicit multi-project list; otherwise synthesize a single
   // entry from the legacy projectName / projectColor props.
-  const headerProjects: { name: string; color: string | null }[] =
+  const headerProjects: { name: string; color: string | null; archived?: boolean }[] =
     projects && projects.length > 0
       ? projects
       : projectName
@@ -104,7 +104,7 @@ export default function ContractStatusCard({
                 direction="row"
                 alignItems="center"
                 spacing={0.75}
-                sx={{ minWidth: 0 }}
+                sx={{ minWidth: 0, opacity: p.archived ? 0.6 : 1 }}
               >
                 {p.color && (
                   <Box
@@ -117,8 +117,17 @@ export default function ContractStatusCard({
                     }}
                   />
                 )}
-                <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} noWrap>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: p.archived ? 500 : 600,
+                    color: p.archived ? 'text.secondary' : undefined,
+                    minWidth: 0,
+                  }}
+                  noWrap
+                >
                   {p.name}
+                  {p.archived && ' (archived)'}
                 </Typography>
               </Stack>
             ))}
